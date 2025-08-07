@@ -1,0 +1,174 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Customer {
+  id                String   @id @default(cuid())
+  phoneNumber       String   @unique @map("phone_number")
+  name              String?
+  email             String?
+  preferredLanguage String   @default("en") @map("preferred_language")
+  createdAt         DateTime @default(now()) @map("created_at")
+  lastContact       DateTime @default(now()) @map("last_contact")
+
+  // Relations
+  appointments      Appointment[]
+  conversationStates ConversationState[]
+
+  @@map("customers")
+}
+
+model Service {
+  id          String  @id @default(cuid())
+  name        String
+  description String
+  duration    Int     // in minutes
+  price       Float?
+  isActive    Boolean @default(true) @map("is_active")
+  bufferTime  Int     @default(15) @map("buffer_time") // minutes between appointments
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  appointments Appointment[]
+
+  @@map("services")
+}
+
+model Appointment {
+  id            String            @id @default(cuid())
+  customerId    String            @map("customer_id")
+  serviceId     String            @map("service_id")
+  startTime     DateTime          @map("start_time")
+  endTime       DateTime          @map("end_time")
+  status        AppointmentStatus @default(PENDING)
+  notes         String?
+  remindersSent ReminderType[]    @map("reminders_sent")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  // Relations
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  service  Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@map("appointments")
+}
+
+model BusinessHours {
+  id        String  @id @default(cuid())
+  dayOfWeek Int     @map("day_of_week") // 0-6 (Sunday-Saturday)
+  openTime  String  @map("open_time") // HH:mm format
+  closeTime String  @map("close_time") // HH:mm format
+  isOpen    Boolean @default(true) @map("is_open")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([dayOfWeek])
+  @@map("business_hours")
+}
+
+model ConversationState {
+  id            String           @id @default(cuid())
+  phoneNumber   String           @map("phone_number")
+  customerId    String?          @map("customer_id")
+  currentFlow   ConversationFlow @map("current_flow")
+  step          String
+  collectedData Json             @map("collected_data")
+  lastActivity  DateTime         @default(now()) @map("last_activity")
+  appointmentId String?          @map("appointment_id")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  // Relations
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([phoneNumber])
+  @@map("conversation_states")
+}
+
+model MessageLog {
+  id          String      @id @default(cuid())
+  phoneNumber String      @map("phone_number")
+  direction   MessageDirection
+  messageType String      @map("message_type")
+  content     String
+  metadata    Json?
+  timestamp   DateTime    @default(now())
+  processed   Boolean     @default(false)
+  error       String?
+
+  @@map("message_logs")
+}
+
+model CalendarIntegration {
+  id           String                @id @default(cuid())
+  provider     CalendarProvider
+  accessToken  String                @map("access_token")
+  refreshToken String?               @map("refresh_token")
+  calendarId   String                @map("calendar_id")
+  isActive     Boolean               @default(true) @map("is_active")
+  lastSync     DateTime?             @map("last_sync")
+  syncStatus   CalendarSyncStatus    @default(PENDING) @map("sync_status")
+  createdAt    DateTime              @default(now()) @map("created_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+
+  @@map("calendar_integrations")
+}
+
+// Enums
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+
+  @@map("appointment_status")
+}
+
+enum ReminderType {
+  TWENTY_FOUR_HOUR @map("24h")
+  TWO_HOUR         @map("2h")
+
+  @@map("reminder_type")
+}
+
+enum ConversationFlow {
+  BOOKING
+  RESCHEDULING
+  CANCELLATION
+  INQUIRY
+
+  @@map("conversation_flow")
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+
+  @@map("message_direction")
+}
+
+enum CalendarProvider {
+  GOOGLE
+  OUTLOOK
+  APPLE
+
+  @@map("calendar_provider")
+}
+
+enum CalendarSyncStatus {
+  PENDING
+  SYNCED
+  ERROR
+
+  @@map("calendar_sync_status")
+}
